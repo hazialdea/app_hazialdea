@@ -1,4 +1,4 @@
-<<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="es">
 <head>
 <meta charset="utf-8">
@@ -33,7 +33,9 @@
     colores: { oscuro: "#2f5d2a", medio: "#3b7d2f", acento: "#f7be20" },
     franja: "linear-gradient(90deg,#e53935 0%,#fb8c00 20%,#fdd835 40%,#43a047 60%,#1e88e5 80%,#8e24aa 100%)",
     pie: "asociacionhazialdea.com · Panel hecho por Nafarsare",
-    textoEntrada: "Entra con tu cuenta de Google (la de la asociación o tu Gmail). Solo para el equipo con acceso."
+    textoEntrada: "Entra con tu cuenta de Google (la de la asociación o tu Gmail). Solo para el equipo con acceso.",
+    // 4) Entrar con correo y contraseña (para quien no tiene cuenta de Google). Igual que 00_Config.gs › PANEL_LOGIN.contrasenas
+    contrasenas: true
   };
 </script>
 <script src="https://accounts.google.com/gsi/client" async defer onload="window.__pnIniciar && window.__pnIniciar()"></script>
@@ -55,6 +57,14 @@
   .btn{display:block;width:100%;border:0;border-radius:12px;padding:12px;font-weight:700;font-size:15px;cursor:pointer;margin-top:10px}
   .btn.p{background:var(--osc);color:#fff} .btn.s{background:#eef2ec;color:#1f2a1d}
   .pie{color:#8a9487;font-size:12px;margin-top:20px}
+  .o{display:flex;align-items:center;gap:10px;color:#8a9487;font-size:13px;margin:18px 0 4px}
+  .o:before,.o:after{content:"";flex:1;height:1px;background:#e3e8e1}
+  .enlace{background:none;border:0;color:var(--medio);font-weight:700;font-size:14px;cursor:pointer;padding:8px;margin-top:4px;text-decoration:underline}
+  #fClave{text-align:left;margin-top:8px}
+  #fClave label{display:block;font-weight:700;font-size:13px;margin:12px 0 4px;color:#33402f}
+  #fClave input{width:100%;border:1px solid #cfd8cb;border-radius:10px;padding:11px 12px;font:inherit;font-size:16px}
+  #fClave input:focus{outline:2px solid var(--medio);border-color:transparent}
+  .ojo{float:right;font-weight:400;color:var(--medio);cursor:pointer;background:none;border:0;font-size:13px;padding:0}
   .giro{display:inline-block;width:18px;height:18px;border:3px solid #e3e8e1;border-top-color:var(--medio);border-radius:50%;animation:g 1s linear infinite;vertical-align:-4px;margin-right:6px}
   @keyframes g{to{transform:rotate(360deg)}}
   @media (max-height:600px){.logoimg{width:72px;margin-bottom:6px}.logo{font-size:28px}h1{margin-top:14px}}
@@ -70,6 +80,19 @@
       <h1>Panel de gestión</h1>
       <p id="txtEntrada"></p>
       <div id="boton"></div>
+      <div id="zonaClave" hidden>
+        <div class="o">o</div>
+        <button class="btn s" id="abrirClave" type="button">🔑 Entrar con correo y contraseña</button>
+        <div class="sub" style="font-size:12px;color:#8a9487;margin-top:6px">Si no tienes cuenta de Google (p. ej. @yahoo.es o @hotmail.com)</div>
+        <form id="fClave" hidden autocomplete="on">
+          <label for="kCorreo">Correo</label>
+          <input id="kCorreo" type="email" name="email" autocomplete="username" autocapitalize="off" inputmode="email" required>
+          <label for="kClave">Contraseña <button type="button" class="ojo" id="kVer">👁 Ver</button></label>
+          <input id="kClave" type="password" name="password" autocomplete="current-password" required>
+          <button class="btn p" id="kEntrar" type="submit">Entrar</button>
+          <div style="text-align:center"><button class="enlace" type="button" id="kOlvide">He olvidado mi contraseña</button></div>
+        </form>
+      </div>
       <div class="estado" id="estado"><span class="giro"></span>Cargando…</div>
     </div>
     <div class="pie" id="pie"></div>
@@ -159,6 +182,33 @@ if (esPublica) {
     .then(r => r.ok ? mostrar(r.html, r.titulo) : ($("caja").innerHTML = '<div class="aviso">⚠️ ' + escT(r.error || "No se pudo abrir la página.") + '</div>'))
     .catch(e => { $("caja").innerHTML = '<div class="aviso">⚠️ ' + escT(e.message) + '</div>'; });
 }
+
+/* Entrar con correo y contraseña (quien no tiene cuenta de Google) */
+function iniciarClave() {
+  if (esPublica || !C.contrasenas) return;
+  $("zonaClave").hidden = false;
+  const abrir = () => { $("fClave").hidden = false; $("abrirClave").hidden = true; $("kCorreo").focus(); };
+  $("abrirClave").onclick = abrir;
+  try { if (localStorage.getItem(CLAVE + "_clave")) abrir(); } catch (e) { /* sin almacenamiento */ }
+  $("kVer").onclick = () => { const i = $("kClave"); i.type = i.type === "password" ? "text" : "password"; };
+  $("fClave").onsubmit = ev => {
+    ev.preventDefault();
+    const correo = $("kCorreo").value.trim(), clave = $("kClave").value;
+    if (!correo || !clave) return estado("Escribe tu correo y tu contraseña.", true);
+    const b = $("kEntrar"); b.disabled = true; b.textContent = "Entrando…"; estado("");
+    post({ tipo: "clave", correo: correo, clave: clave }).then(r => {
+      if (r.ok) { try { localStorage.setItem(CLAVE + "_clave", "1"); localStorage.removeItem(CLAVE + "_salio"); } catch (e) {} mostrar(r.html, (C.nombre || "") + " · Panel"); return; }
+      b.disabled = false; b.textContent = "Entrar"; $("kClave").value = ""; estado("⚠️ " + escT(r.error || "No se ha podido entrar."), true);
+    }).catch(e => { b.disabled = false; b.textContent = "Entrar"; estado("⚠️ " + escT(e.message), true); });
+  };
+  $("kOlvide").onclick = () => {
+    const correo = $("kCorreo").value.trim();
+    if (!correo) { estado("Escribe tu correo arriba y vuelve a pulsar «He olvidado mi contraseña».", true); $("kCorreo").focus(); return; }
+    estado('<span class="giro"></span>Enviando…');
+    post({ tipo: "olvide", correo: correo }).then(r => estado(r.ok ? "✉️ " + escT(r.mensaje) : "⚠️ " + escT(r.error), !r.ok), e => estado("⚠️ " + escT(e.message), true));
+  };
+}
+iniciarClave();
 
 /* Entrar con Google */
 let iniciado = false;
